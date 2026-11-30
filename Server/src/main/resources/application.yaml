@@ -35,6 +35,18 @@ spring:
         provider:
           keycloak:
             issuer-uri: http://127.0.0.1:8765/realms/tcep-m0
+  rabbitmq:
+      addresses: ${RABBITMQ_ADDRESSES}
+      username: ${RABBITMQ_USERNAME}
+      password: ${RABBITMQ_PASSWORD}
+      virtual-host: ${RABBITMQ_VHOST:/evaluation}
+      publisher-confirm-type: correlated
+      publisher-returns: true
+      template:
+        mandatory: true
+      listener:
+        simple:
+          acknowledge-mode: manual
 
 tcep:
   frontend-url: ${TCEP_FRONTEND_URL:http://127.0.0.1:5173/}
@@ -49,7 +61,25 @@ tcep:
     source-prefix: ${TCEP_OBJECT_SOURCE_PREFIX:submissions/}
     result-prefix: ${TCEP_OBJECT_RESULT_PREFIX:results/}
     staging-ttl: ${TCEP_OBJECT_STAGING_TTL:PT24H}
-
+  outbox:
+    relay:
+      # 每次从发件箱数据库表中批量拉取并处理的消息数量
+      batch-size: 1
+      # 消息处理锁/租约的有效时间，防止多个节点并发处理同一批消息 (PT30S = 30秒)
+      claim-lease: PT30S
+      # 等待消息中间件（如RabbitMQ/Kafka）返回发布确认(ACK)的超时时间 (PT5S = 5秒)
+      publisher-confirm-timeout: PT5S
+      # 消息发布失败时的最大重试次数
+      max-publish-attempts: 5
+      backoff: # 发布失败重试时的退避（延迟）策略
+        # 首次重试前的初始等待时间 (PT1S = 1秒)
+        initial: PT1S
+        # 连续重试之间的最大等待时间上限 (PT1M = 1分钟)
+        max: PT1M
+        # 抖动系数（0.2即20%），在退避时间中引入随机性，防止多个实例同时重试导致的“雪崩效应”
+        jitter-ratio: 0.2
+      # 轮询扫描数据库发件箱表获取新消息的时间间隔 (PT1S = 1秒)
+      poll-interval: PT1S
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true

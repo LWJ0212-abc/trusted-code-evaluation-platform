@@ -57,6 +57,33 @@ services:
     networks:
       - business
 
+  rabbitmq:
+    image: ${RABBITMQ_IMAGE:-rabbitmq:4.3-management}
+    pull_policy: missing
+    restart: unless-stopped
+    hostname: tcep-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-tcep_dev}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-tcep-dev-only-change-me}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_DEFAULT_VHOST:-/evaluation}
+    ports:
+      - "127.0.0.1:${RABBITMQ_AMQP_PORT:-5673}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15673}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test:
+        - CMD
+        - rabbitmq-diagnostics
+        - -q
+        - ping
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - business
+
   rustfs:
     image: ${RUSTFS_IMAGE:-rustfs/rustfs:latest}
     pull_policy: missing
@@ -138,5 +165,7 @@ volumes:
     name: tcep_keycloak_mysql_data
   business_mysql_data:
     name: tcep_business_mysql_data
+  rabbitmq_data:
+    name: tcep_rabbitmq_data
   rustfs_data:
     name: tcep_rustfs_data

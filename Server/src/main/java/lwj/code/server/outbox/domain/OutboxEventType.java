@@ -12,5 +12,15 @@ public enum OutboxEventType {
     public String value() {
         return value;
     }
+
+    public static OutboxEventType fromValue(String value) {
+        for (OutboxEventType type : values()) {
+            if (type.value.equals(value)) {
+                return type;
+            }
+        }
+        throw new IllegalArgumentException("未知的 Outbox 事件类型: " + value);
+    }
 }
+
 

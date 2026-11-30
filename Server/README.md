@@ -37,8 +37,11 @@ docker compose logs -f keycloak
 
 Keycloak is available at `http://127.0.0.1:8765`. The Keycloak database is
 available on `127.0.0.1:3308`; the separate business database is on
-`127.0.0.1:3309`. RustFS exposes its S3 API at `http://127.0.0.1:19000` and
-its development console at `http://127.0.0.1:19001`.
+`127.0.0.1:3309`. RabbitMQ exposes AMQP at `127.0.0.1:5673` and the
+management console at `http://127.0.0.1:15673`. Configure its local credentials
+with the `RABBITMQ_*` variables in `.env`. RustFS exposes its S3 API at
+`http://127.0.0.1:19000` and its development console at
+`http://127.0.0.1:19001`.
 
 Create the configured source and result buckets before running submission
 integration tests. The application uses the business database and RustFS;
