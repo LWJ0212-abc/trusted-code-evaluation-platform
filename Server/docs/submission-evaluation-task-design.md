@@ -31,7 +31,7 @@ Server API
 Outbox Relay --Publisher Confirm--> RabbitMQ
                                   |
                                   v
-                         评测事件消费者/调度入口
+                         Worker 评测事件消费者/调度入口
                                     | 按 event_id 去重
                                     +-- 核验已存在的 evaluation_task
                                     |
@@ -45,7 +45,7 @@ Outbox Relay --Publisher Confirm--> RabbitMQ
                          结果持久化 / 状态事件
 ```
 
-Outbox 解决“提交事务成功但事件未可靠发布”的双写问题。RabbitMQ 负责持久缓冲和跨进程传递；消费端 Inbox 以稳定事件 ID 去重，并核验提交事务中已经创建的 `evaluation_task`。采用至少一次投递，不能因重复消息再次创建 submission 或 evaluation task。RabbitMQ 的 ACK 只表示消费端已可靠接收/处理该事件，不表示评测已经完成。
+Outbox 解决“提交事务成功但事件未可靠发布”的双写问题。RabbitMQ 负责持久缓冲和跨进程传递；Worker 消费 `evaluation.requested` 时在 Worker 侧 Inbox 以稳定事件 ID 去重，并核验提交事务中已经创建的 `evaluation_task`。Server 消费 Worker 发布的 `result.accepted` 时使用 Server 侧 Inbox 去重。采用至少一次投递，不能因重复消息再次创建 submission、evaluation task 或评测结果。RabbitMQ 的 ACK 只表示对应消费者已可靠接收/处理该事件，不表示评测已经完成。
 
 Redis 不替代 Outbox、RabbitMQ、Inbox 或任务表。缓存丢失、淘汰或故障时，系统仍应能依靠 MySQL 和 RabbitMQ 完成提交评测；Redis 不可用不应导致已接受的评测任务丢失。
 
@@ -140,9 +140,9 @@ Outbox 是 MySQL 中的可靠发布日志，不是 RabbitMQ 的镜像队列。Re
 
 ### 5.2 事件消费者 `inbox_event`
 
-建议字段：`consumer_name`、`event_id`、`event_type`、`received_at`、`processed_at`、`processing_status`、`last_error_code`。按 `(consumer_name, event_id)` 建唯一键。消费者在本地事务登记 Inbox 并核对已存在的任务事实；重复事件命中唯一键后幂等忽略，不创建第二个 submission 或 evaluation task。当前 Server 侧路径是 `server.evaluation.infrastructure`。
+建议字段：`consumer_name`、`event_id`、`event_type`、`received_at`、`processed_at`、`processing_status`、`last_error_code`。按 `(consumer_name, event_id)` 建唯一键。Worker 消费 `evaluation.requested` 时在 Worker 本地事务登记 Inbox，并核对事件引用关系、安排本地执行任务；重复事件命中唯一键后幂等忽略，不创建第二个 Server submission 或 evaluation task。Server 消费 `result.accepted` 时使用 Server 侧 Inbox，并在本地事务中核验结果事实和更新提交状态。
 
-M0-B 数据库指南已定义 `inbox_event`，当前实现应遵循该表和 `(consumer_name, event_id)` 主键。未来若改用其他持久化去重机制，需先更新架构和迁移设计。
+M0-B 数据库指南定义的是 Server 侧 `inbox_event`，用于后续接收 `result.accepted`；Worker 的 `evaluation.requested` Inbox 位于 Worker 自己的持久化存储中，不能复用 Server 表。双方都使用 `(consumer_name, event_id)` 唯一键。未来若改用其他持久化去重机制，需先更新架构和迁移设计。
 
 ### 5.3 后续 Worker 运行尝试（设计建议）
 
@@ -366,12 +366,12 @@ Redis 是可选的辅助组件，不进入提交事务到评测执行的可靠�
 | --- | --- | --- |
 | Server 提交业务 | 校验作业和上传对象、分配提交次数、处理提交幂等、创建提交 | `assignment`、`source_object`、提交计数器、`submission` |
 | Server 事件发布 | 保证提交事务成功后，评测事件最终发布到 RabbitMQ | `outbox_event` |
-| 评测事件消费 | 校验 `evaluation.requested`、Inbox 去重、核验已创建的任务事实 | `inbox_event` |
-| Worker 评测执行 | 领取任务、运行隔离沙箱、保存执行结果和任务状态 | `evaluation_task`、`evaluation_result` |
-| 评测结果回传 | 可靠通知 Server 并更新用户可见提交状态 | Worker Outbox、Server Inbox、`submission` |
+| Worker 评测事件消费 | 校验 `evaluation.requested`、Worker Inbox 去重、核验已创建的任务事实并安排执行 | Worker Inbox、Worker 任务记录 |
+| Worker 评测执行 | 领取 Worker 本地执行任务、运行隔离沙箱、保存运行尝试和结果 | Worker 执行任务、运行尝试、结果 |
+| 评测结果回传 | Worker 可靠发布结果，Server Inbox 去重并更新用户可见提交状态 | Worker Outbox、Server Inbox、`submission` |
 | Redis 辅助能力 | 缓存可重建数据、入口限流等 | 不作为业务事实来源 |
 
-按当前 M0-B 设计，Server 受理事务创建 `submission`、提交次数、首个 `evaluation_task` 和 Outbox；Server 的 `evaluation.infrastructure` 负责事件 schema、Inbox 去重和任务事实核验。后续 Worker 执行域拥有运行尝试和详细结果，不得重复创建受理任务或直接修改 Server 数据库。RabbitMQ 传递事件；Redis 只提供可丢弃的辅助能力。
+按当前 M0-B 设计，Server 受理事务创建 `submission`、提交次数、首个 `evaluation_task` 和 Outbox；Worker 消费 `evaluation.requested`，在自己的 Inbox 中去重并核验事件引用的 Server 任务事实，然后安排本地执行任务。Worker 执行域拥有运行尝试和详细结果，不得重复创建受理任务或直接修改 Server 数据库。Worker 通过 Outbox 发布 `result.accepted`，Server 通过自己的 Inbox 去重并核验结果。RabbitMQ 传递事件；Redis 只提供可丢弃的辅助能力。
 
 ### 16.2 开发顺序与验收条件
 
@@ -401,7 +401,7 @@ Relay 使用数据库租约领取 Outbox 事件，在事务外发布到 RabbitMQ
 
 #### 步骤 5：实现评测事件消费和 Inbox 去重
 
-按 `docs/m0-b/03-代码实现指南.md` 在 Server `evaluation.infrastructure` 实现事件 DTO、schema 校验、Inbox 和任务事实核验。Worker 执行端后续按同一 JSON Schema 消费事件，但不能重复创建 Server 受理事务已经写入的 `evaluation_task`。事务提交后再手动 ACK RabbitMQ；关闭 auto-ack。
+按 `docs/m0-b/03-代码实现指南.md` 在 Worker 实现 `evaluation.requested` 的事件 DTO、Schema 校验、Worker Inbox 和任务事实核验。Worker 不能重复创建 Server 受理事务已经写入的 `evaluation_task`，也不能直接写 Server 数据库；它只登记消费事实并安排自己的执行任务。事务提交后再手动 ACK RabbitMQ；关闭 auto-ack。Server 侧 Inbox 留给后续 `result.accepted` 接收和结果事实更新。
 
 验收：重复投递不重复产生副作用；消费记录与核验结果提交后、ACK 前崩溃时，重投事件由 Inbox 去重；数据库暂不可用时消息不会被提前 ACK。
 

@@ -1,3 +1,44 @@
 spring:
   application:
     name: Worker
+  config:
+    import: optional:file:.env[.properties],optional:file:../Server/.env[.properties]
+  security:
+    oauth2:
+      client:
+        registration:
+          worker-service:
+            provider: keycloak
+            client-id: ${WORKER_OAUTH2_CLIENT_ID:worker-service}
+            client-secret: ${WORKER_OAUTH2_CLIENT_SECRET:}
+            authorization-grant-type: client_credentials
+            scope:
+              - evaluation.task.read
+        provider:
+          keycloak:
+            token-uri: ${KEYCLOAK_TOKEN_URI:http://127.0.0.1:8765/realms/tcep-m0/protocol/openid-connect/token}
+  datasource:
+    url: jdbc:mysql://${WORKER_DB_HOST:127.0.0.1}:${WORKER_DB_PORT:3309}/${WORKER_DB_NAME:code_platform_worker}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai
+    username: ${WORKER_DB_USERNAME}
+    password: ${WORKER_DB_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  rabbitmq:
+    addresses: ${RABBITMQ_ADDRESSES:127.0.0.1:5673}
+    username: ${RABBITMQ_USERNAME}
+    password: ${RABBITMQ_PASSWORD}
+    virtual-host: ${RABBITMQ_VHOST:/evaluation}
+    listener:
+      simple:
+        acknowledge-mode: manual
+        prefetch: ${WORKER_RABBITMQ_PREFETCH:10}
+        concurrency: ${WORKER_RABBITMQ_CONCURRENCY:1}
+
+
+tcep:
+  server:
+    base-url: ${TCEP_SERVER_BASE_URL:http://127.0.0.1:8081}
+  worker:
+    consumer-name: ${WORKER_CONSUMER_NAME:evaluation-worker-v1}
+  rabbitmq:
+    evaluation-requested-queue: ${WORKER_EVALUATION_REQUESTED_QUEUE:evaluation.requested.v1}
+    evaluation-requested-routing-key: ${WORKER_EVALUATION_REQUESTED_ROUTING_KEY:evaluation.requested}

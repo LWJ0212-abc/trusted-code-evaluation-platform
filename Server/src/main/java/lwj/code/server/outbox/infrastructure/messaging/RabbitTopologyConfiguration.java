@@ -1,14 +1,15 @@
 package lwj.code.server.outbox.infrastructure.messaging;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.*;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
 @RequiredArgsConstructor
+@Slf4j
 public class RabbitTopologyConfiguration {
 // ================== 交换机 (Exchanges) ==================
 
@@ -38,6 +39,7 @@ public class RabbitTopologyConfiguration {
 
     @Bean
     public TopicExchange evaluationEventsExchange(){
+        log.info("创建Topic 交换机");
         return new TopicExchange(
                 EVENTS_EXCHANGE,
                 true,

@@ -141,7 +141,9 @@ public class OutboxRelay {
                     doubled;
         }
         // 添加抖动，例如 jitter-ratio = 0.2，实际等待时间为 80% 到 120%
-        double factor = 1.0 + ThreadLocalRandom.current()
+        double factor = jitterRatio == 0
+                ? 1.0
+                : 1.0 + ThreadLocalRandom.current()
                 .nextDouble(-jitterRatio, jitterRatio);
         long delayMillis= Math.round(delay.toMillis()*factor);
 

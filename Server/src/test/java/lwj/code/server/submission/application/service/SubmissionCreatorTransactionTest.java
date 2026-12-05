@@ -4,15 +4,14 @@ import lwj.code.server.api.UuidGenerator;
 import lwj.code.server.course.application.AssignmentRepository;
 import lwj.code.server.course.domain.Assignment;
 import lwj.code.server.course.domain.AssignmentStatus;
+import lwj.code.server.evaluation.application.EvaluationTaskRepository;
+import lwj.code.server.evaluation.application.model.EvaluationTaskWorkerFact;
 import lwj.code.server.submission.application.AssignmentSubmissionCounterRepository;
-import lwj.code.server.submission.application.EvaluationTaskRepository;
 import lwj.code.server.submission.application.SubmissionRepository;
 import lwj.code.server.submission.application.command.CreateSubmissionCommand;
 import lwj.code.server.outbox.application.OutboxEventRepository;
 import lwj.code.server.outbox.domain.OutboxEventStatus;
 import lwj.code.server.outbox.domain.OutboxEventType;
-import lwj.code.server.outbox.domain.OutboxEvent;
-import lwj.code.server.submission.domain.EvaluationTask;
 import lwj.code.server.submission.domain.SourceObject;
 import lwj.code.server.submission.domain.Submission;
 import org.h2.jdbcx.JdbcDataSource;
@@ -251,13 +250,22 @@ class SubmissionCreatorTransactionTest {
 
         @Bean
         EvaluationTaskRepository evaluationTaskRepository(JdbcTemplate jdbcTemplate) {
-            return task -> {
-                jdbcTemplate.update(
-                        "INSERT INTO task_probe (task_id, submission_id, assignment_id, student_id, content_version, status, revision, attempt_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                        task.evaluationTaskId(), task.submissionId(), task.assignmentId(), task.studentId(),
-                        task.contentVersion(), task.status().name(), task.revision(), task.attemptCount()
-                );
-                return task;
+            return new EvaluationTaskRepository() {
+                @Override
+                public lwj.code.server.submission.domain.EvaluationTask save(
+                        lwj.code.server.submission.domain.EvaluationTask task) {
+                    jdbcTemplate.update(
+                            "INSERT INTO task_probe (task_id, submission_id, assignment_id, student_id, content_version, status, revision, attempt_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                            task.evaluationTaskId(), task.submissionId(), task.assignmentId(), task.studentId(),
+                            task.contentVersion(), task.status().name(), task.revision(), task.attemptCount()
+                    );
+                    return task;
+                }
+
+                @Override
+                public EvaluationTaskWorkerFact getWorkerFact(java.util.UUID evaluationTaskId) {
+                    throw new UnsupportedOperationException();
+                }
             };
         }
 
