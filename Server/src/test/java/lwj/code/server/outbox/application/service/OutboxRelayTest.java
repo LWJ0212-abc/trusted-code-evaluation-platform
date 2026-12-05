@@ -151,9 +151,61 @@ class OutboxRelayTest {
         verify(outboxRepository, never()).markRetry(any(), any(), any(), any());
     }
 
+    @Test
+    void invalidEventIsMarkedDeadWithoutPublishing() {
+        OutboxEvent event = event(1, "");
+        when(outboxRepository.claimBatch(
+                NOW,
+                CLAIM_TOKEN_UUID.toString(),
+                NOW.plusSeconds(30),
+                1
+        )).thenReturn(List.of(event));
+        when(outboxRepository.markDead(event.eventId(), CLAIM_TOKEN, "INVALID_OUTBOX_EVENT"))
+                .thenReturn(true);
+
+        relay.pollAndPublish();
+
+        verify(outboxRepository).markDead(event.eventId(), CLAIM_TOKEN, "INVALID_OUTBOX_EVENT");
+        verifyNoPublish(event);
+        verify(outboxRepository, never()).markRetry(any(), any(), any(), any());
+    }
+
+    @Test
+    void invalidEventDoesNotPreventLaterEventsFromBeingPublished() {
+        ReflectionTestUtils.setField(relay, "batchSize", 2);
+        OutboxEvent invalidEvent = event(1, "");
+        OutboxEvent validEvent = event(1);
+        when(outboxRepository.claimBatch(
+                NOW,
+                CLAIM_TOKEN_UUID.toString(),
+                NOW.plusSeconds(30),
+                2
+        )).thenReturn(List.of(invalidEvent, validEvent));
+        when(outboxRepository.markDead(invalidEvent.eventId(), CLAIM_TOKEN, "INVALID_OUTBOX_EVENT"))
+                .thenReturn(true);
+        when(publisher.publish(validEvent))
+                .thenReturn(PublishResult.success(validEvent.eventId(), "events/evaluation.requested"));
+        when(outboxRepository.markPublished(validEvent.eventId(), CLAIM_TOKEN, NOW))
+                .thenReturn(true);
+
+        relay.pollAndPublish();
+
+        verify(outboxRepository).markDead(invalidEvent.eventId(), CLAIM_TOKEN, "INVALID_OUTBOX_EVENT");
+        verify(publisher).publish(validEvent);
+        verify(outboxRepository).markPublished(validEvent.eventId(), CLAIM_TOKEN, NOW);
+    }
+
+    private void verifyNoPublish(OutboxEvent event) {
+        verify(publisher, never()).publish(event);
+    }
+
     private OutboxEvent event(int attempts) {
+        return event(attempts, "018f0000-0000-7000-8000-000000000101");
+    }
+
+    private OutboxEvent event(int attempts, String eventId) {
         return OutboxEvent.builder()
-                .eventId("018f0000-0000-7000-8000-000000000101")
+                .eventId(eventId)
                 .eventType(OutboxEventType.EVALUATION_REQUESTED)
                 .schemaVersion(1)
                 .aggregateType(OutboxAggregateType.EVALUATION_TASK)
