@@ -7,6 +7,7 @@ import lwj.code.server.api.ApiResponse;
 import lwj.code.server.api.RequestTraceId;
 import lwj.code.server.evaluation.api.dto.EvaluationTaskWorkerFactResponse;
 import lwj.code.server.evaluation.application.EvaluationTaskFactQueryService;
+import lwj.code.server.shared.error.ErrorCode;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -30,12 +31,11 @@ public class EvaluationTaskFactController {
             @PathVariable UUID evaluationTaskId,
             HttpServletRequest request
     ){
-        log.info("查询事实并返回:{}",evaluationTaskId);
-        if (evaluationTaskId==null){
-            throw new IllegalArgumentException("evaluationTaskId 不能为空");
-        }
-        String traceId=requestTraceId.getOrCreate(request);
-        EvaluationTaskWorkerFactResponse response=queryService.getWorkerFact(evaluationTaskId);
-        return ApiResponse.success(response,traceId,clock);
+
+        String traceId = requestTraceId.getOrCreate(request);
+        EvaluationTaskWorkerFactResponse response =
+                queryService.getWorkerFact(evaluationTaskId);
+        return ApiResponse.success(response, traceId, clock);
     }
+
 }

@@ -1,44 +1,65 @@
 spring:
   application:
+    # 用于日志、指标和服务发现的应用名称。
     name: Worker
   config:
+    # 本地运行时加载 Worker 自身配置；也兼容从 Server 目录读取共享基础设施配置。
     import: optional:file:.env[.properties],optional:file:../Server/.env[.properties]
   security:
     oauth2:
       client:
         registration:
           worker-service:
+            # Worker 以服务身份向 Server 请求任务事实，不使用用户登录会话。
             provider: keycloak
             client-id: ${WORKER_OAUTH2_CLIENT_ID:worker-service}
             client-secret: ${WORKER_OAUTH2_CLIENT_SECRET:}
             authorization-grant-type: client_credentials
             scope:
+              # 仅请求读取评测任务事实所需的权限。
               - evaluation.task.read
         provider:
           keycloak:
+            # Keycloak 的 OAuth2 令牌端点。
             token-uri: ${KEYCLOAK_TOKEN_URI:http://127.0.0.1:8765/realms/tcep-m0/protocol/openid-connect/token}
   datasource:
+    # Worker 使用独立业务库保存 Inbox 和本地任务记录，不访问 Server 表。
     url: jdbc:mysql://${WORKER_DB_HOST:127.0.0.1}:${WORKER_DB_PORT:3309}/${WORKER_DB_NAME:code_platform_worker}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai
     username: ${WORKER_DB_USERNAME}
     password: ${WORKER_DB_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
   rabbitmq:
+    # RabbitMQ 连接信息通过环境配置注入。
     addresses: ${RABBITMQ_ADDRESSES:127.0.0.1:5673}
     username: ${RABBITMQ_USERNAME}
     password: ${RABBITMQ_PASSWORD}
     virtual-host: ${RABBITMQ_VHOST:/evaluation}
     listener:
       simple:
+        # Listener 正常返回后 ACK；异常交给重试和拒绝策略处理。
         acknowledge-mode: manual
+        # 单个消费者预取的未确认消息上限。
         prefetch: ${WORKER_RABBITMQ_PREFETCH:10}
+        # 简单监听容器的消费者并发数。
         concurrency: ${WORKER_RABBITMQ_CONCURRENCY:1}
+        # 处理失败时不立即无限 requeue
+        default-requeue-rejected: false
 
+        retry:
+          enabled: true
+          initial-interval: 1s
+          multiplier: 2.0
+          max-interval: 10s
+          max-retries: 4
 
 tcep:
   server:
+    # Worker 查询 Server 内部任务事实接口的基础地址。
     base-url: ${TCEP_SERVER_BASE_URL:http://127.0.0.1:8081}
   worker:
+    # Inbox 去重使用的逻辑消费者名称。
     consumer-name: ${WORKER_CONSUMER_NAME:evaluation-worker-v1}
   rabbitmq:
+    # 评测请求消费者监听的队列和绑定路由键。
     evaluation-requested-queue: ${WORKER_EVALUATION_REQUESTED_QUEUE:evaluation.requested.v1}
     evaluation-requested-routing-key: ${WORKER_EVALUATION_REQUESTED_ROUTING_KEY:evaluation.requested}

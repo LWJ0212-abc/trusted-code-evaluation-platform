@@ -14,8 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EvaluationRequestedEventSerializationTest {
 
+    /** 使用独立 Jackson 配置验证 Worker DTO 的实际 JSON 表示。 */
     private final ObjectMapper objectMapper = JsonMapper.builder().build();
 
+    /** 验证字段命名、revision 字符串和可空 batch_id 与共享契约样例一致。 */
     @Test
     void serializesToTheSharedEvaluationRequestedFixture() throws IOException {
         EvaluationRequestedEvent event = new EvaluationRequestedEvent(
@@ -44,6 +46,7 @@ class EvaluationRequestedEventSerializationTest {
         assertTrue(actual.path("payload").get("batch_id").isNull());
     }
 
+    /** 从 Server 文档目录或 Worker 本地副本定位共享事件样例。 */
     private static Path fixturePath() {
         Path serverFixture = Path.of("..", "Server", "docs", "fixtures", "events",
                 "evaluation-requested.v1.json");

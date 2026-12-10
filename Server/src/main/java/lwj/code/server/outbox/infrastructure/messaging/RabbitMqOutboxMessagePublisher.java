@@ -64,7 +64,7 @@ public class RabbitMqOutboxMessagePublisher implements OutboxMessagePublisher {
             routeInfoMsg = routeInfo(event.eventType());
             return switch (event.eventType()) {
                 // 评估请求事件：解析载荷、组装标准事件契约并发送到 RabbitMQ
-                case EVALUATION_REQUESTED -> publisEvaluationRequested(event);
+                case EVALUATION_REQUESTED -> publishEvaluationRequested(event);
             };
         } catch (TimeoutException e) {
             // 在指定超时时间内未收到 Broker 的 Confirm 回执（可能是网络抖动或 Broker 卡顿）
@@ -117,7 +117,7 @@ public class RabbitMqOutboxMessagePublisher implements OutboxMessagePublisher {
     /**
      * 处理并发送 EVALUATION_REQUESTED（评估请求）类型的 Outbox 事件。
      */
-    private PublishResult publisEvaluationRequested(OutboxEvent event) throws Exception {
+    private PublishResult publishEvaluationRequested(OutboxEvent event) throws Exception {
         // 1. 将 Outbox 表中存储的 JSON 字符串反序列化为业务载荷对象
         EvaluationRequestedPayload payloadJson = objectMapper.readValue(
                 event.payloadJson(),

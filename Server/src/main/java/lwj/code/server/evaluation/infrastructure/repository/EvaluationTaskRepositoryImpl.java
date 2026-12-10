@@ -62,7 +62,7 @@ public class EvaluationTaskRepositoryImpl implements EvaluationTaskRepository {
             throw new IllegalArgumentException("EvaluationTaskId 不能为空");
         }
         //*获取entity
-        EvaluationTaskEntity entity = evaluationTaskMapper.selectById(evaluationTaskId);
+        EvaluationTaskEntity entity = evaluationTaskMapper.selectById(evaluationTaskId.toString());
         if (entity == null) {
             throw new ApplicationException(
                     ErrorCode.RESOURCE_NOT_ACCESSIBLE,
