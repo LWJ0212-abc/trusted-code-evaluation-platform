@@ -1,25 +1,22 @@
 package lwj.code.server.outbox.application.service;
-
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lwj.code.server.api.UuidGenerator;
 import lwj.code.server.outbox.application.OutboxEventRepository;
 import lwj.code.server.outbox.application.OutboxMessagePublisher;
+import lwj.code.server.outbox.application.exception.InvalidOutboxEventException;
 import lwj.code.server.outbox.domain.OutboxEvent;
 import lwj.code.server.outbox.domain.OutboxEventStatus;
 import lwj.code.server.outbox.domain.PublishResult;
 import org.springframework.beans.factory.annotation.Value;
-
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
-
 
 @Slf4j
 @Service
@@ -66,8 +63,51 @@ public class OutboxRelay {
                 batchSize
         );
         if (events==null) return;
-        for (OutboxEvent event:events){
-            publishOne(event);
+        for (OutboxEvent event : events) {
+            try {
+                publishOne(event);
+            } catch (InvalidOutboxEventException exception) {
+                log.error("Outbox 事件非法，eventId={}", event.eventId(), exception);
+                markDead(event, "INVALID_OUTBOX_EVENT");
+            } catch (RuntimeException exception) {
+                log.error("处理 Outbox 事件失败，eventId={}", event.eventId(), exception);
+                markRetry(event, "PUBLISH_EXCEPTION");
+            }
+        }
+    }
+
+    private void markRetry(OutboxEvent event, String errorCode) {
+        LocalDateTime now = LocalDateTime.now(clock);
+
+        if (event.attempts() < maxAttempts) {
+            LocalDateTime nextAttemptAt =
+                    calculateNextAttemptAt(event, now);
+
+            boolean updated = outboxRepository.markRetry(
+                    event.eventId(),
+                    event.claimToken(),
+                    nextAttemptAt,
+                    errorCode
+            );
+
+            if (!updated) {
+                log.warn("标记 Outbox 重试失败，eventId={}", event.eventId());
+            }
+            return;
+        }
+
+        markDead(event, errorCode);
+    }
+
+    private void markDead(OutboxEvent event, String errorCode) {
+        boolean updated = outboxRepository.markDead(
+                event.eventId(),
+                event.claimToken(),
+                errorCode
+        );
+
+        if (!updated) {
+            log.warn("标记 Outbox 为 DEAD 失败，eventId={}", event.eventId());
         }
     }
 
@@ -77,50 +117,28 @@ public class OutboxRelay {
      * @param event 当前需要投递的本地事件
      */
     private void publishOne(OutboxEvent event) {
-
-        //*1. 校验事件。
+        // 非法事件会抛 InvalidOutboxEventException，
+        // 由外层循环捕获并 markDead
         validEvent(event);
-        //*2. 调用 publisher.publish(event)。
+
+        // publisher.publish 抛出的 RuntimeException
+        // 由外层循环捕获并 markRetry
         PublishResult result = publisher.publish(event);
-        LocalDateTime now=LocalDateTime.now(clock);
-        //*3. 成功则 markPublished(...)。
-        if (result.success()){
-            boolean updated = outboxRepository.markPublished(
-                    event.eventId(),
-                    event.claimToken(),
-                    now
-            );
 
-            if (!updated) {
-                log.warn("标记 Outbox 为 PUBLISHED 失败，eventId={}", event.eventId());
-            }
+        if (!result.success()) {
+            markRetry(event, result.failure().code());
             return;
-            //*4. 失败则判断重试次数。
-        }else{
-            //*5. 未超过上限则 markRetry(...)。
-            if (event.attempts()<maxAttempts){
-                LocalDateTime nextAttemptAt = calculateNextAttemptAt(event, now);
-                boolean updated=outboxRepository.markRetry(
-                        event.eventId(),
-                        event.claimToken(),
-                    nextAttemptAt,
-                        result.failure().code()
-                );
-                if (!updated) {
-                    log.warn("标记 Outbox 重试失败，eventId={}", event.eventId());
-                }
-            }else{
-                boolean updated = outboxRepository.markDead(
-                        event.eventId(),
-                        event.claimToken(),
-                        result.failure().code()
-                );
+        }
 
-                if (!updated) {
-                    log.warn("标记 Outbox 为 DEAD 失败，eventId={}", event.eventId());
-                }
-                return;
-            }
+        LocalDateTime now = LocalDateTime.now(clock);
+        boolean updated = outboxRepository.markPublished(
+                event.eventId(),
+                event.claimToken(),
+                now
+        );
+
+        if (!updated) {
+            log.warn("标记 Outbox 为 PUBLISHED 失败，eventId={}", event.eventId());
         }
     }
 
@@ -141,7 +159,9 @@ public class OutboxRelay {
                     doubled;
         }
         // 添加抖动，例如 jitter-ratio = 0.2，实际等待时间为 80% 到 120%
-        double factor = 1.0 + ThreadLocalRandom.current()
+        double factor = jitterRatio == 0
+                ? 1.0
+                : 1.0 + ThreadLocalRandom.current()
                 .nextDouble(-jitterRatio, jitterRatio);
         long delayMillis= Math.round(delay.toMillis()*factor);
 
@@ -151,65 +171,65 @@ public class OutboxRelay {
 
     private void validEvent(OutboxEvent event) {
         if (event == null) {
-            throw new IllegalArgumentException("Outbox 事件不能为空");
+            throw new InvalidOutboxEventException("Outbox 事件不能为空");
         }
 
         if (event.eventId() == null || event.eventId().isBlank()) {
-            throw new IllegalArgumentException("eventId 不能为空");
+            throw new InvalidOutboxEventException("eventId 不能为空");
         }
 
         if (event.eventType() == null) {
-            throw new IllegalArgumentException("eventType 不能为空");
+            throw new InvalidOutboxEventException("eventType 不能为空");
         }
 
         if (event.aggregateType() == null) {
-            throw new IllegalArgumentException("aggregateType 不能为空");
+            throw new InvalidOutboxEventException("aggregateType 不能为空");
         }
 
         if (event.aggregateId() == null || event.aggregateId().isBlank()) {
-            throw new IllegalArgumentException("aggregateId 不能为空");
+            throw new InvalidOutboxEventException("aggregateId 不能为空");
         }
 
         if (event.traceId() == null || event.traceId().isBlank()) {
-            throw new IllegalArgumentException("traceId 不能为空");
+            throw new InvalidOutboxEventException("traceId 不能为空");
         }
 
         if (event.payloadJson() == null || event.payloadJson().isBlank()) {
-            throw new IllegalArgumentException("payloadJson 不能为空");
+            throw new InvalidOutboxEventException("payloadJson 不能为空");
         }
 
         if (event.schemaVersion() < 1) {
-            throw new IllegalArgumentException("schemaVersion 必须大于等于 1");
+            throw new InvalidOutboxEventException("schemaVersion 必须大于等于 1");
         }
 
         if (event.aggregateRevision() < 0) {
-            throw new IllegalArgumentException("aggregateRevision 不能小于 0");
+            throw new InvalidOutboxEventException("aggregateRevision 不能小于 0");
         }
 
         if (event.status() != OutboxEventStatus.PUBLISHING) {
-            throw new IllegalArgumentException("Relay 只能发布 PUBLISHING 状态的事件");
+            throw new InvalidOutboxEventException("Relay 只能发布 PUBLISHING 状态的事件");
         }
 
         if (event.attempts() < 1) {
-            throw new IllegalArgumentException("已领取事件的 attempts 必须大于 0");
+            throw new InvalidOutboxEventException("已领取事件的 attempts 必须大于 0");
         }
 
         if (event.claimToken() == null || event.claimToken().isBlank()) {
-            throw new IllegalArgumentException("claimToken 不能为空");
+            throw new InvalidOutboxEventException("claimToken 不能为空");
         }
 
         if (event.claimedUntil() == null) {
-            throw new IllegalArgumentException("claimedUntil 不能为空");
+            throw new InvalidOutboxEventException("claimedUntil 不能为空");
         }
 
         if (event.occurredAt() == null
                 || event.nextAttemptAt() == null
                 || event.createdAt() == null) {
-            throw new IllegalArgumentException("事件时间字段不能为空");
+            throw new InvalidOutboxEventException("事件时间字段不能为空");
         }
 
         if (event.publishedAt() != null) {
-            throw new IllegalArgumentException("未发布事件的 publishedAt 必须为空");
+            throw new InvalidOutboxEventException("未发布事件的 publishedAt 必须为空");
         }
     }
 }

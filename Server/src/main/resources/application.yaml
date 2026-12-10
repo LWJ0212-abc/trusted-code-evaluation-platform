@@ -22,6 +22,9 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
   security:
     oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://127.0.0.1:8765/realms/tcep-m0}
       client:
         registration:
           m0:
@@ -35,6 +38,7 @@ spring:
         provider:
           keycloak:
             issuer-uri: http://127.0.0.1:8765/realms/tcep-m0
+
   rabbitmq:
       addresses: ${RABBITMQ_ADDRESSES}
       username: ${RABBITMQ_USERNAME}

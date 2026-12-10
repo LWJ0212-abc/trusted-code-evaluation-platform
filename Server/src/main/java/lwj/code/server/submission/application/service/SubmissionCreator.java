@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lwj.code.server.api.UuidGenerator;
 import lwj.code.server.course.application.AssignmentRepository;
+import lwj.code.server.evaluation.application.EvaluationTaskRepository;
 import lwj.code.server.evaluation.infrastructure.EvaluationRequestedPayload;
 import lwj.code.server.outbox.application.OutboxEventRepository;
 import lwj.code.server.outbox.domain.OutboxAggregateType;

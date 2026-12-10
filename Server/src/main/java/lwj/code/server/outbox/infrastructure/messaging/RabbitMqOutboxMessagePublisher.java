@@ -11,9 +11,11 @@ import lwj.code.server.outbox.domain.PublishResult;
 import org.jspecify.annotations.NonNull;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Duration;
 import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
@@ -33,6 +35,8 @@ public class RabbitMqOutboxMessagePublisher implements OutboxMessagePublisher {
     // Jackson 对象映射器，用于 JSON 反序列化与序列化
     private final ObjectMapper objectMapper;
 
+    @Value("${tcep.outbox.relay.publisher-confirm-timeout}")
+    private  Duration publisherConfirmTimeout;
     /**
      * 发布单条 Outbox 事件到 RabbitMQ。
      *
@@ -151,7 +155,7 @@ public class RabbitMqOutboxMessagePublisher implements OutboxMessagePublisher {
         );
 
         // 4. 阻塞等待 Broker 异步返回的 Confirm 结果，最多等待 5 秒
-        CorrelationData.Confirm confirm = correlationData.getFuture().get(5, TimeUnit.SECONDS);
+        CorrelationData.Confirm confirm = correlationData.getFuture().get(publisherConfirmTimeout.toMillis(),TimeUnit.MILLISECONDS);
 
         // 5. 根据 Return 和 Confirm 结果判定投递是否成功
         // 若开启了 mandatory 且消息到达 Exchange 但未能路由到任何 Queue，会触发 ReturnedMessage

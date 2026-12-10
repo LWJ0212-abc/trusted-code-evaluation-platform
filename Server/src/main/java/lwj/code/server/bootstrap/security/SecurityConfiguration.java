@@ -8,6 +8,7 @@ import lwj.code.server.shared.error.ErrorCode;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
@@ -68,6 +69,8 @@ public class SecurityConfiguration {
                                         "/v3/api-docs/**",
                                         "/swagger-ui/**"
                                 ).permitAll()
+                                .requestMatchers("/internal/v1/evaluation-tasks/**")
+                                .hasAuthority("SCOPE_evaluation.task.read")
                                 .anyRequest().authenticated()
                 )
                 .exceptionHandling(
@@ -108,6 +111,9 @@ public class SecurityConfiguration {
                                 response.sendRedirect(frontendUrl))
                         .failureHandler((request, response, exception) ->
                                 response.sendRedirect(frontendUrl + "?auth_error=1"))
+                )
+                .oauth2ResourceServer(resourceServer-> resourceServer
+                        .jwt(Customizer.withDefaults())
                 )
                 .logout(logout -> logout
                         .logoutUrl("/api/v1/auth/logout")
