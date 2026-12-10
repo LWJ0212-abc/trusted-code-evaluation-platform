@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RabbitListenerRetryPropertiesTest {
 
-
     @Test
     void bindsBoundedListenerRetryAndRejectsAfterRetryExhaustion() throws IOException {
         StandardEnvironment environment = new StandardEnvironment();
