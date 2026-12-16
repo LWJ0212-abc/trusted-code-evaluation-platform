@@ -101,6 +101,17 @@ class SubmissionServiceImplTest {
     }
 
     @Test
+    void idempotencyKeyCannotBeReusedWithDifferentLanguage() {
+        CreateSubmissionCommand command = new CreateSubmissionCommand(
+                "owner-1", "assignment-1", "C++", "content-v1", "upload-1", SHA256, "idempotency-1");
+        when(submissionRepository.findByIdempotencyKey("owner-1", "assignment-1", "idempotency-1"))
+                .thenReturn(Optional.of(previousSubmission()));
+
+        assertThrows(IdempotencyConflictException.class, () -> service.createSubmission(command, "trace-test"));
+        verify(submissionCreator, never()).createSubmission(eq(command), any(SourceObject.class), eq("trace-test"));
+    }
+
+    @Test
     void createSubmissionDelegatesNewRequestToCreator() {
         CreateSubmissionCommand command = command("upload-1", SHA256);
         Submission created = previousSubmission();
@@ -212,6 +223,7 @@ class SubmissionServiceImplTest {
         return new CreateSubmissionCommand(
                 "owner-1",
                 "assignment-1",
+                "Java",
                 "content-v1",
                 uploadId,
                 sha256,
@@ -225,6 +237,7 @@ class SubmissionServiceImplTest {
                 "submission-1",
                 "owner-1",
                 "assignment-1",
+                "JAVA",
                 "content-v1",
                 "upload-1",
                 1L,

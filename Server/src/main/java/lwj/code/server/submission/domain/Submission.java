@@ -21,6 +21,9 @@ public record Submission(
         /** 所属作业 ID。 */
         String assignmentId,
 
+        /** 提交语言的稳定标识（JAVA、CPP、PYTHON3）。 */
+        String language,
+
         /** 提交时使用的内容版本。 */
         String contentVersion,
 
@@ -61,6 +64,7 @@ public record Submission(
             String submissionId,
             String ownerId,
             String assignmentId,
+            String language,
             String contentVersion,
             String sourceUploadId,
             long attemptNo,
@@ -74,6 +78,7 @@ public record Submission(
                 submissionId,
                 ownerId,
                 assignmentId,
+                language,
                 contentVersion,
                 sourceUploadId,
                 attemptNo,
@@ -111,6 +116,7 @@ public record Submission(
                 submissionId,
                 ownerId,
                 assignmentId,
+                language,
                 contentVersion,
                 sourceUploadId,
                 attemptNo,
@@ -145,10 +151,12 @@ public record Submission(
     public boolean matchesRequest(
             String contentVersion,
             String sourceUploadId,
-            String sha256
+            String sha256,
+            String language
     ) {
         return Objects.equals(this.contentVersion.toLowerCase(), contentVersion.toLowerCase())
                 && Objects.equals(this.sourceUploadId, sourceUploadId)
-                && Objects.equals(this.sourceSha256, sha256);
+                && Objects.equals(this.sourceSha256, sha256)
+                && Objects.equals(this.language, language);
     }
 }

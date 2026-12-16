@@ -1,8 +1,10 @@
 package lwj.code.worker.evaluation.infrastructure.persistence.repository;
 
+import lwj.code.worker.evaluation.application.port.out.InboxEventRepository;
+
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import lombok.RequiredArgsConstructor;
-import lwj.code.worker.evaluation.application.InboxEventRepository;
+import lwj.code.worker.evaluation.application.port.out.InboxEventRepository;
 import lwj.code.worker.evaluation.domain.model.InboxEvent;
 import lwj.code.worker.evaluation.infrastructure.persistence.entity.InboxEventEntity;
 import lwj.code.worker.evaluation.infrastructure.persistence.mapper.InboxEventMapper;

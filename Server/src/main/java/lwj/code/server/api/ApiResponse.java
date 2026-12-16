@@ -124,6 +124,32 @@ public class ApiResponse<T> {
         );
     }
 
+
+    public static <T> ApiResponse<T> of(
+            String code,
+            String message,
+            T data,
+            String traceId,
+            Clock clock,
+            boolean retryable,
+            Boolean resourceCreated,
+            UUID resourceId,
+            List<FieldError> fieldErrors
+    ) {
+        return new ApiResponse<>(
+                code,
+                message,
+                data,
+                traceId,
+                Instant.now(clock),
+                retryable,
+                resourceCreated,
+                resourceId,
+                fieldErrors
+        );
+    }
+
+
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record FieldError(String field, String reason) {
         public FieldError {

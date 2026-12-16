@@ -241,7 +241,7 @@ class SubmissionCreatorTest {
     @Test
     void createAcceptsSha256WithDifferentLetterCase() {
         CreateSubmissionCommand uppercaseHashCommand = new CreateSubmissionCommand(
-                "owner-1", "assignment-1", "content-v1", "upload-1",
+                "owner-1", "assignment-1", "Java", "content-v1", "upload-1",
                 "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
                 "idempotency-1"
         );
@@ -267,6 +267,7 @@ class SubmissionCreatorTest {
         return new CreateSubmissionCommand(
                 "owner-1",
                 "assignment-1",
+                "Java",
                 contentVersion,
                 "upload-1",
                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

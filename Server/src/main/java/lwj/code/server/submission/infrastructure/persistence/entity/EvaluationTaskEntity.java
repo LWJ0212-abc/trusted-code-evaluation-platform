@@ -79,4 +79,44 @@ public class EvaluationTaskEntity {
     @TableField("updated_at")
     private LocalDateTime updatedAt;
 
+    /** 当前有效执行尝试 ID；租约结束后由 Server 清空。 */
+    @TableField("current_execution_attempt_id")
+    private String currentExecutionAttemptId;
+
+    /** 数据库恢复后轮换的 fencing 代次。 */
+    @TableField("recovery_generation")
+    private String recoveryGeneration;
+
+    /** 每次新租约严格递增的栅栏代次。 */
+    @TableField("lease_epoch")
+    private Long leaseEpoch;
+
+    /** 已获准启动代码的执行次数。 */
+    @TableField("execution_attempt_count")
+    private Integer executionAttemptCount;
+
+    /** 当前任务允许的最大代码执行次数。 */
+    @TableField("max_execution_attempts")
+    private Integer maxExecutionAttempts;
+
+    /** 未启动代码前租约失败次数。 */
+    @TableField("pre_execution_failure_count")
+    private Integer preExecutionFailureCount;
+
+    /** 当前任务允许的最大预执行失败次数。 */
+    @TableField("max_pre_execution_failures")
+    private Integer maxPreExecutionFailures;
+
+    /** 创建任务时冻结的执行策略版本。 */
+    @TableField("execution_policy_version")
+    private String executionPolicyVersion;
+
+    /** Server 允许任务再次领取的时间。 */
+    @TableField("available_at")
+    private LocalDateTime availableAt;
+
+    /** Server 任务行的乐观锁版本。 */
+    @TableField("version")
+    private Long version;
+
 }

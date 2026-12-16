@@ -11,6 +11,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -70,7 +71,8 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler({
             HttpMessageNotReadableException.class,
-            MissingServletRequestParameterException.class
+            MissingServletRequestParameterException.class,
+            MethodArgumentTypeMismatchException.class
     })
     public ResponseEntity<ApiResponse<Void>>handleInvalidRequest(
         Exception exception,
@@ -96,10 +98,11 @@ public class GlobalExceptionHandler {
             MissingRequestHeaderException exception,
             HttpServletRequest request
     ) {
+        boolean missingIdempotencyKey = "Idempotency-Key".equals(exception.getHeaderName());
         String message = "缺少请求头: " + exception.getHeaderName();
         ApiResponse<Void> response = ApiResponse.failure(
-                ErrorCode.MISSING_IDEMPOTENCY_KEY.name(),
-                "缺少请求头: Idempotency-Key",
+                (missingIdempotencyKey ? ErrorCode.MISSING_IDEMPOTENCY_KEY : ErrorCode.INVALID_REQUEST).name(),
+                message,
                 requestTraceId.getOrCreate(request),
                 false,
                 clock

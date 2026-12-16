@@ -82,6 +82,7 @@ public class SubmissionCreator {
                 .submissionId(uuidGenerator.nextUuid7().toString())
                 .ownerId(command.ownerId())
                 .assignmentId(command.assignmentId())
+                .language(SubmissionLanguage.fromExternalValue(command.language()).name())
                 .contentVersion(command.contentVersion())
                 .sourceUploadId(command.uploadId())
                 .attemptNo(nextNo)

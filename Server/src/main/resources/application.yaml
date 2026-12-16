@@ -65,6 +65,13 @@ tcep:
     source-prefix: ${TCEP_OBJECT_SOURCE_PREFIX:submissions/}
     result-prefix: ${TCEP_OBJECT_RESULT_PREFIX:results/}
     staging-ttl: ${TCEP_OBJECT_STAGING_TTL:PT24H}
+  lease:
+    request-ttl: ${TCEP_LEASE_REQUEST_TTL:PT2M}
+    duration: ${TCEP_LEASE_DURATION:PT5M}
+    reclaim:
+      batch-size: ${TCEP_LEASE_RECLAIM_BATCH_SIZE:100}
+      fixed-delay-ms: ${TCEP_LEASE_RECLAIM_FIXED_DELAY_MS:60000}
+      initial-delay-ms: ${TCEP_LEASE_RECLAIM_INITIAL_DELAY_MS:60000}
   outbox:
     relay:
       # 每次从发件箱数据库表中批量拉取并处理的消息数量

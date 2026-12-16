@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS worker_task (
   worker_task_id CHAR(36) NOT NULL COMMENT 'Worker 本地任务 ID',
   evaluation_task_id CHAR(36) NOT NULL COMMENT 'Server 评测任务 ID',
   submission_id CHAR(36) NOT NULL COMMENT 'Server 提交 ID',
+  language VARCHAR(16) NOT NULL COMMENT 'Server worker-fact 核验的规范语言：JAVA、CPP、PYTHON3',
   content_version CHAR(36) NOT NULL COMMENT '任务内容版本',
   batch_id CHAR(36) NULL COMMENT '批次 ID，无批次时为空',
   source_event_id CHAR(36) NOT NULL COMMENT '来源 evaluation.requested 事件 ID',
@@ -144,16 +145,7 @@ Worker 不直接查询 Server 数据库。需要核验任务存在性、提交�
 
 ## 7. 后续扩展边界
 
-后续执行阶段可以增加独立的 `worker_task_attempt` 或等价模型，用于保存：
-
-- execution attempt ID；
-- lease token、lease owner、lease until；
-- heartbeat；
-- fencing token；
-- 基础设施重试次数和退避时间；
-- 代码结果和执行结果引用。
-
-这些字段不应直接加入 `worker_inbox_event`，也不应把 Inbox 的插入次数当作执行尝试次数。
+阶段 B 之后的执行数据模型已冻结在 [M0-C Worker 任务租约与执行尝试数据模型](../../../docs/m0-c/01-Worker任务租约与执行尝试数据模型.md)。`worker_task_attempt` 与 Inbox 分离；Server 是租约、fencing epoch 和执行预算的权威方，Worker 只持久化授权镜像及本地运行状态。Inbox 插入/消息投递次数不得作为执行尝试次数。
 
 ## 8. 本阶段验收条件
 

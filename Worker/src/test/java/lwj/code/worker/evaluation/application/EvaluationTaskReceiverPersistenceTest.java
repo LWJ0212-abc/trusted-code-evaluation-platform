@@ -1,6 +1,10 @@
 package lwj.code.worker.evaluation.application;
 
-import lwj.code.worker.evaluation.application.EvaluationTaskReceiver.ReceiveResult;
+import lwj.code.worker.evaluation.application.inbox.EvaluationTaskReceiver;
+import lwj.code.worker.evaluation.application.port.out.InboxEventRepository;
+import lwj.code.worker.evaluation.application.port.out.WorkerTaskRepository;
+
+import lwj.code.worker.evaluation.application.inbox.EvaluationTaskReceiver.ReceiveResult;
 import lwj.code.worker.evaluation.application.exception.InboxEventConflictException;
 import lwj.code.worker.evaluation.domain.model.WorkerTask;
 import lwj.code.worker.evaluation.infrastructure.messaging.EvaluationRequestedEvent;
@@ -11,6 +15,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.annotation.DirtiesContext;
+import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -24,7 +35,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Exercises the MyBatis repositories and receiver transaction against the configured Worker database. */
 @SpringBootTest(properties = "spring.rabbitmq.listener.simple.auto-startup=false")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@Testcontainers(disabledWithoutDocker = true)
 class EvaluationTaskReceiverPersistenceTest {
+    @Container
+    private static final MySQLContainer<?> MYSQL = new MySQLContainer<>(
+            DockerImageName.parse("mysql:8.4"))
+            .withDatabaseName("worker_test")
+            .withUsername("worker_test")
+            .withPassword("worker_test")
+            .withInitScript("db/worker-integration-schema.sql");
+
+    @DynamicPropertySource
+    static void configureDatabase(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
+        registry.add("spring.datasource.username", MYSQL::getUsername);
+        registry.add("spring.datasource.password", MYSQL::getPassword);
+    }
+
     private static final String PAYLOAD_HASH_A = "a".repeat(64);
     private static final String PAYLOAD_HASH_B = "b".repeat(64);
 
@@ -64,8 +92,8 @@ class EvaluationTaskReceiverPersistenceTest {
     void persistsInboxAndTaskAndTreatsSameEventAndPayloadAsDuplicate() {
         EvaluationRequestedEvent event = newEvent();
 
-        assertEquals(ReceiveResult.RECEIVED, receiver.receive(event, PAYLOAD_HASH_A));
-        assertEquals(ReceiveResult.DUPLICATE_EVENT, receiver.receive(event, PAYLOAD_HASH_A));
+        assertEquals(ReceiveResult.RECEIVED, receiver.receive(event, PAYLOAD_HASH_A, "CPP"));
+        assertEquals(ReceiveResult.DUPLICATE_EVENT, receiver.receive(event, PAYLOAD_HASH_A, "CPP"));
 
         assertTrue(inboxEventRepository.findByConsumerAndEventId(consumerName, event.eventId()).isPresent());
         WorkerTask task = workerTaskRepository.findByEvaluationTaskId(
@@ -73,6 +101,7 @@ class EvaluationTaskReceiverPersistenceTest {
         assertEquals(UUID.fromString(event.payload().submissionId()), task.submissionId());
         assertEquals(UUID.fromString(event.payload().contentVersion()), task.contentVersion());
         assertEquals(WorkerTask.Status.RECEIVED, task.status());
+        assertEquals("CPP", task.language());
         assertEquals(1, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM worker_task WHERE evaluation_task_id = ?",
                 Integer.class,
@@ -82,10 +111,10 @@ class EvaluationTaskReceiverPersistenceTest {
     @Test
     void rejectsSameEventIdWithDifferentPayloadHashWithoutReplacingInboxFact() {
         EvaluationRequestedEvent event = newEvent();
-        receiver.receive(event, PAYLOAD_HASH_A);
+        receiver.receive(event, PAYLOAD_HASH_A, "JAVA");
 
         assertThrows(InboxEventConflictException.class,
-                () -> receiver.receive(event, PAYLOAD_HASH_B));
+                () -> receiver.receive(event, PAYLOAD_HASH_B, "JAVA"));
 
         assertEquals(PAYLOAD_HASH_A,
                 inboxEventRepository.findByConsumerAndEventId(consumerName, event.eventId())
@@ -114,7 +143,7 @@ class EvaluationTaskReceiverPersistenceTest {
         ));
 
         assertThrows(DuplicateKeyException.class,
-                () -> receiver.receive(event, PAYLOAD_HASH_A));
+                () -> receiver.receive(event, PAYLOAD_HASH_A, "JAVA"));
 
         assertFalse(inboxEventRepository.findByConsumerAndEventId(consumerName, event.eventId()).isPresent());
     }

@@ -8,6 +8,9 @@ public record CreateSubmissionRequest(
         @NotBlank(message = "作业ID不能为空")
         String assignmentId,
 
+        @NotBlank(message = "提交语言不能为空")
+        String language,
+
         @NotBlank(message = "内容版本号不能为空")
         String contentVersion,
 

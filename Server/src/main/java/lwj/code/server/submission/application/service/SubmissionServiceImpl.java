@@ -69,7 +69,8 @@ public class SubmissionServiceImpl implements SubmissionService {
         if (!existing.matchesRequest(
                 command.contentVersion(),
                 command.uploadId(),
-                command.sha256()
+                command.sha256(),
+                SubmissionLanguage.fromExternalValue(command.language()).name()
         )) {
             throw new IdempotencyConflictException("幂等键已用于不同的提交请求");
         }
@@ -154,5 +155,6 @@ public class SubmissionServiceImpl implements SubmissionService {
                 command.contentVersion().isBlank()) {
             throw new IllegalArgumentException("contentVersion不能为空");
         }
+        SubmissionLanguage.fromExternalValue(command.language());
     }
 }

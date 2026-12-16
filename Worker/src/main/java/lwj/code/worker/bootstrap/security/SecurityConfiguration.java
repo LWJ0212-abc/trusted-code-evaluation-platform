@@ -9,6 +9,10 @@ import org.springframework.security.oauth2.client.*;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.client.OAuth2ClientHttpRequestInterceptor;
 import org.springframework.web.client.RestClient;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
 
 
 @Configuration
@@ -63,7 +67,9 @@ public class SecurityConfiguration {
             // OAuth2 授权客户端管理器：负责按需向 Keycloak 申请、缓存并在快过期时重新获取 Access Token
             OAuth2AuthorizedClientManager oAuth2AuthorizedClientManager,
             // 从配置文件读取目标下游服务的根地址（例如 http://tcep-server:8080），相对路径会自动拼接在其后
-            @Value("${tcep.server.base-url}") String serverBaseUrl
+            @Value("${tcep.server.base-url}") String serverBaseUrl,
+            @Value("${tcep.server.connect-timeout:PT5S}") Duration connectTimeout,
+            @Value("${tcep.server.read-timeout:PT30S}") Duration readTimeout
     ) {
         // 创建 OAuth2 请求拦截器：在 HTTP 请求发出前自动获取/复用 Token，并加上 Authorization: Bearer <token> 请求头
         OAuth2ClientHttpRequestInterceptor interceptor =
@@ -84,8 +90,15 @@ public class SecurityConfiguration {
         );
 
         // 构建 RestClient：挂载自动携带 Token 的拦截器并设置默认目标服务根地址，返回可供业务注入使用的客户端实例
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(connectTimeout)
+                .build();
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+        requestFactory.setReadTimeout(readTimeout);
+
         return RestClient.builder()
                 .requestInterceptor(interceptor)
+                .requestFactory(requestFactory)
                 .baseUrl(serverBaseUrl)
                 .build();
     }

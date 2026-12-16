@@ -1,14 +1,19 @@
 package lwj.code.worker.evaluation.application;
 
+import lwj.code.worker.evaluation.application.inbox.EvaluationTaskReceiver;
+import lwj.code.worker.evaluation.application.port.out.WorkerTaskRepository;
+
 import lwj.code.worker.evaluation.api.ServerTaskFactClient;
 import lwj.code.worker.evaluation.api.dto.TaskFact;
 import lwj.code.worker.evaluation.application.exception.PermanentMessageException;
 import lwj.code.worker.evaluation.application.exception.RetryableServerException;
+import lwj.code.worker.evaluation.application.runtime.WorkerRecoveryGate;
 import lwj.code.worker.evaluation.domain.model.WorkerTask;
 import lwj.code.worker.evaluation.infrastructure.messaging.EvaluationRequestedEvent;
 import lwj.code.worker.evaluation.infrastructure.messaging.EvaluationRequestedEventValidator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.amqp.core.Binding;
@@ -31,7 +36,13 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.RabbitMQContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -56,8 +67,10 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-/** End-to-end listener verification against the configured local RabbitMQ broker. */
+/** 使用独立 MySQL 与 RabbitMQ 容器验证消息监听器的端到端处理。 */
 @SpringBootTest(properties = {
+        // 普通单测 profile 默认关闭 Listener；本集成测试必须显式启动真实消费者。
+        "spring.rabbitmq.listener.simple.auto-startup=true",
         "spring.rabbitmq.listener.simple.retry.enabled=true",
         "spring.rabbitmq.listener.simple.retry.max-retries=2",
         "spring.rabbitmq.listener.simple.retry.initial-interval=100ms",
@@ -66,8 +79,22 @@ import static org.mockito.Mockito.verify;
         "spring.rabbitmq.listener.simple.concurrency=3"
 })
 @Import(EvaluationHandlerRabbitIntegrationTest.RabbitTestTopology.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@Testcontainers(disabledWithoutDocker = true)
 class EvaluationHandlerRabbitIntegrationTest {
+    @Container
+    private static final MySQLContainer<?> MYSQL = new MySQLContainer<>(
+            DockerImageName.parse("mysql:8.4"))
+            .withDatabaseName("worker_test")
+            .withUsername("worker_test")
+            .withPassword("worker_test")
+            .withInitScript("db/worker-integration-schema.sql");
+
+    @Container
+    private static final RabbitMQContainer BROKER = new RabbitMQContainer(
+            DockerImageName.parse("rabbitmq:4.3-management"));
+
     private static final String RUN_ID = UUID.randomUUID().toString().replace("-", "");
     private static final String MAIN_QUEUE = "worker.evaluation-requested.integration." + RUN_ID;
     private static final String DLQ = MAIN_QUEUE + ".dlq";
@@ -103,12 +130,21 @@ class EvaluationHandlerRabbitIntegrationTest {
     private EvaluationTaskReceiver receiver;
 
     @Autowired
+    private WorkerRecoveryGate recoveryGate;
+
+    @Autowired
     private EvaluationRequestedEventValidator eventValidator;
 
     @MockitoSpyBean
     private WorkerTaskRepository workerTaskRepository;
 
     private EvaluationRequestedEvent event;
+
+    @BeforeAll
+    void openRecoveryGateForMessageIntegrationTests() {
+        // 本测试专门验消息消费；恢复闸门行为由独立恢复测试覆盖。
+        recoveryGate.open();
+    }
 
     @AfterAll
     void deleteIsolatedRabbitTopology() {
@@ -120,7 +156,17 @@ class EvaluationHandlerRabbitIntegrationTest {
 
     @DynamicPropertySource
     static void registerListenerQueue(DynamicPropertyRegistry registry) {
+        // Spring 在解析数据源自动配置时会立即求值动态属性；先启动容器，避免过早读取未映射的端口。
+        MYSQL.start();
+        BROKER.start();
         registry.add("tcep.rabbitmq.evaluation-requested-queue", () -> MAIN_QUEUE);
+        registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
+        registry.add("spring.datasource.username", MYSQL::getUsername);
+        registry.add("spring.datasource.password", MYSQL::getPassword);
+        registry.add("spring.rabbitmq.addresses", () -> BROKER.getHost() + ":" + BROKER.getAmqpPort());
+        registry.add("spring.rabbitmq.username", BROKER::getAdminUsername);
+        registry.add("spring.rabbitmq.password", BROKER::getAdminPassword);
+        registry.add("spring.rabbitmq.virtual-host", () -> "/");
     }
 
     @AfterEach
@@ -199,6 +245,7 @@ class EvaluationHandlerRabbitIntegrationTest {
         serverTaskFactClient.respondFor(taskId, id -> new TaskFact(
                 event.payload().evaluationTaskId(),
                 UUID.randomUUID().toString(),
+                "JAVA",
                 event.payload().contentVersion(),
                 event.aggregateRevision(),
                 "PENDING",
@@ -263,7 +310,7 @@ class EvaluationHandlerRabbitIntegrationTest {
         serverTaskFactClient.respondFor(taskId, id -> taskFact(true));
 
         // Model a consumer crash after the local transaction committed but before RabbitMQ ACK.
-        receiver.receive(event, eventValidator.validate(body).payloadSha256());
+        receiver.receive(event, eventValidator.validate(body).payloadSha256(), "JAVA");
         rabbitTemplate.convertAndSend(MAIN_QUEUE, body);
 
         awaitServerFactCalls(taskId, 1);
@@ -395,6 +442,7 @@ class EvaluationHandlerRabbitIntegrationTest {
         return new TaskFact(
                 event.payload().evaluationTaskId(),
                 event.payload().submissionId(),
+                "JAVA",
                 event.payload().contentVersion(),
                 event.aggregateRevision(),
                 "PENDING",

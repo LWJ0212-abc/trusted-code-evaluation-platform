@@ -38,6 +38,18 @@ public class WorkerTaskEntity {
     @TableField("submission_id")
     private String submissionId;
 
+    /** 从 Server worker-fact 核验后镜像的规范提交语言。 */
+    @TableField("language")
+    private String language;
+
+    /** Server 权威提交源码的 SHA-256 摘要。 */
+    @TableField("source_sha256")
+    private String sourceSha256;
+
+    /** Server 权威提交源码字节数。 */
+    @TableField("source_size_bytes")
+    private Long sourceSizeBytes;
+
     /** Worker 后续执行时必须使用的内容版本。 */
     @TableField("content_version")
     private String contentVersion;
@@ -74,11 +86,34 @@ public class WorkerTaskEntity {
     @TableField("version")
     private Long version;
 
+    /** Server 最近确认的任务 revision，不改写事件初始 revision。 */
+    @TableField("server_task_revision")
+    private Long serverTaskRevision;
+
+    /** 当前向 Server 申请租约的幂等请求 ID。 */
+    @TableField("lease_request_id")
+    private String leaseRequestId;
+
+    /** 进入租约申请状态的时间，仅用于恢复和诊断。 */
+    @TableField("lease_request_started_at")
+    private LocalDateTime leaseRequestStartedAt;
+
+    /** 最近一次执行或调度故障分类。 */
+    @TableField("last_error_category")
+    private String lastErrorCategory;
+
+    /** 脱敏的稳定故障代码。 */
+    @TableField("last_error_code")
+    private String lastErrorCode;
+
     public static WorkerTaskEntity fromDomain(WorkerTask task) {
         return WorkerTaskEntity.builder()
                 .workerTaskId(task.workerTaskId().toString())
                 .evaluationTaskId(task.evaluationTaskId().toString())
                 .submissionId(task.submissionId().toString())
+                .language(task.language())
+                .sourceSha256(task.sourceSha256())
+                .sourceSizeBytes(task.sourceSizeBytes())
                 .contentVersion(task.contentVersion().toString())
                 .batchId(task.batchId() == null ? null : task.batchId().toString())
                 .sourceEventId(task.sourceEventId().toString())
@@ -88,6 +123,12 @@ public class WorkerTaskEntity {
                 .createdAt(LocalDateTime.ofInstant(task.createdAt(), ZoneOffset.UTC))
                 .updatedAt(LocalDateTime.ofInstant(task.updatedAt(), ZoneOffset.UTC))
                 .version(task.version())
+                .serverTaskRevision(task.serverTaskRevision())
+                .leaseRequestId(task.leaseRequestId() == null ? null : task.leaseRequestId().toString())
+                .leaseRequestStartedAt(task.leaseRequestStartedAt() == null
+                        ? null : LocalDateTime.ofInstant(task.leaseRequestStartedAt(), ZoneOffset.UTC))
+                .lastErrorCategory(task.lastErrorCategory())
+                .lastErrorCode(task.lastErrorCode())
                 .build();
     }
 
@@ -100,11 +141,19 @@ public class WorkerTaskEntity {
                 batchId == null ? null : UUID.fromString(batchId),
                 UUID.fromString(sourceEventId),
                 aggregateRevision,
-                WorkerTask.Status.valueOf(status),
+                lwj.code.worker.evaluation.domain.EvaluationTaskStatusEnum.valueOf(status),
                 availableAt.toInstant(ZoneOffset.UTC),
                 createdAt.toInstant(ZoneOffset.UTC),
                 updatedAt.toInstant(ZoneOffset.UTC),
-                version
+                version,
+                serverTaskRevision,
+                leaseRequestId == null ? null : UUID.fromString(leaseRequestId),
+                leaseRequestStartedAt == null ? null : leaseRequestStartedAt.toInstant(ZoneOffset.UTC),
+                lastErrorCategory,
+                lastErrorCode,
+                language,
+                sourceSha256,
+                sourceSizeBytes == null ? 0L : sourceSizeBytes
         );
     }
 }

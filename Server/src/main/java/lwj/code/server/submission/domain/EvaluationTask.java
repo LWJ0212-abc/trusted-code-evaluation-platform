@@ -54,5 +54,16 @@ public record EvaluationTask(
         /**
          * 更新时间
          */
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+
+        String currentExecutionAttemptId,
+        String recoveryGeneration,
+        long leaseEpoch,
+        int executionAttemptCount,
+        Integer maxExecutionAttempts,
+        int preExecutionFailureCount,
+        Integer maxPreExecutionFailures,
+        String executionPolicyVersion,
+        LocalDateTime availableAt,
+        long version
 ) {}

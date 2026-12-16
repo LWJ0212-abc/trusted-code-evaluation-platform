@@ -132,6 +132,7 @@ class SubmissionCreatorTransactionTest {
         CreateSubmissionCommand command = new CreateSubmissionCommand(
                 "owner-1",
                 "assignment-1",
+                "Java",
                 "content-v1",
                 "upload-1",
                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -266,6 +267,47 @@ class SubmissionCreatorTransactionTest {
                 public EvaluationTaskWorkerFact getWorkerFact(java.util.UUID evaluationTaskId) {
                     throw new UnsupportedOperationException();
                 }
+
+                @Override
+                public lwj.code.server.submission.domain.EvaluationTask findByIdForUpdate(
+                        java.util.UUID evaluationTaskId) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public java.util.Optional<lwj.code.server.submission.domain.EvaluationTask> findOptionalByIdForUpdate(
+                        java.util.UUID evaluationTaskId) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public void markLeased(
+                        java.util.UUID evaluationTaskId,
+                        java.util.UUID executionAttemptId,
+                        long nextLeaseEpoch,
+                        java.util.UUID recoveryGeneration,
+                        java.time.Instant now) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public void markExecuting(
+                        java.util.UUID evaluationTaskId,
+                        java.util.UUID executionAttemptId,
+                        int expectedExecutionAttemptCount,
+                        java.time.Instant now) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public boolean closeExpiredAttempt(
+                        lwj.code.server.submission.domain.EvaluationTask task,
+                        java.util.UUID executionAttemptId,
+                        boolean preStart,
+                        java.time.Instant now,
+                        java.time.Instant retryAt) {
+                    throw new UnsupportedOperationException();
+                }
             };
         }
 
@@ -333,7 +375,7 @@ class SubmissionCreatorTransactionTest {
 
     private static CreateSubmissionCommand command() {
         return new CreateSubmissionCommand(
-                "owner-1", "assignment-1", "content-v1", "upload-1",
+                "owner-1", "assignment-1", "Java", "content-v1", "upload-1",
                 "a".repeat(64), "idempotency-1"
         );
     }

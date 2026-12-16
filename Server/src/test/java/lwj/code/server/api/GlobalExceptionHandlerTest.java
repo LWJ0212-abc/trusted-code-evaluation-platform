@@ -1,6 +1,7 @@
 package lwj.code.server.api;
 
 import lwj.code.server.shared.error.ErrorCode;
+import lwj.code.server.evaluation.application.exception.ExecutionStartException;
 import lwj.code.server.submission.application.exception.IdempotencyConflictException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +55,20 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void mapsOtherMissingHeadersToGenericInvalidRequest() throws NoSuchMethodException {
+        Method endpoint = getClass().getDeclaredMethod("endpoint", String.class);
+        MethodParameter parameter = new MethodParameter(endpoint, 0);
+        MissingRequestHeaderException exception =
+                new MissingRequestHeaderException("X-Lease-Epoch", parameter);
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleMissingRequestHeader(exception, request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals(ErrorCode.INVALID_REQUEST.name(), response.getBody().getCode());
+        assertEquals("缺少请求头: X-Lease-Epoch", response.getBody().getMessage());
+    }
+
+    @Test
     void mapsIllegalArgumentToBadRequest() {
         ResponseEntity<ApiResponse<Void>> response =
                 handler.handleIllegalArgument(new IllegalArgumentException("invalid input"), request);
@@ -84,6 +99,21 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
         assertEquals(ErrorCode.IDEMPOTENCY_CONFLICT.name(), response.getBody().getCode());
         assertEquals("idempotency key already used", response.getBody().getMessage());
+    }
+
+    @Test
+    void mapsStartNotFoundAndConflictCodesToTheirFrozenHttpStatuses() {
+        ResponseEntity<ApiResponse<Void>> missing = handler.handleApplicationException(
+                new ExecutionStartException(ErrorCode.START_ATTEMPT_NOT_FOUND, "attempt not found"),
+                request);
+        ResponseEntity<ApiResponse<Void>> conflict = handler.handleApplicationException(
+                new ExecutionStartException(ErrorCode.START_LEASE_EXPIRED, "lease expired"),
+                request);
+
+        assertEquals(HttpStatus.NOT_FOUND, missing.getStatusCode());
+        assertEquals(ErrorCode.START_ATTEMPT_NOT_FOUND.name(), missing.getBody().getCode());
+        assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
+        assertEquals(ErrorCode.START_LEASE_EXPIRED.name(), conflict.getBody().getCode());
     }
 
     @SuppressWarnings("unused")

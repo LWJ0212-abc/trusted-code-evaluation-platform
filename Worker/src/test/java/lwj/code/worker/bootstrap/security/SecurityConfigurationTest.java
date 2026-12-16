@@ -141,7 +141,7 @@ class SecurityConfigurationTest {
         tokenRequestBodies.add(body);
         int requestNumber = tokenRequestCount.incrementAndGet();
         respond(exchange, 200, """
-                {"access_token":"test-access-token-%d","token_type":"Bearer","expires_in":65,"scope":"evaluation.task.read"}
+                {"access_token":"test-access-token-%d","token_type":"Bearer","expires_in":65,"scope":"evaluation.task.read evaluation.task.control"}
                 """.formatted(requestNumber));
     }
 
@@ -162,6 +162,7 @@ class SecurityConfigurationTest {
                 ));
         assertEquals("client_credentials", parameters.get("grant_type"));
         assertTrue(parameters.get("scope").contains("evaluation.task.read"));
+        assertTrue(parameters.get("scope").contains("evaluation.task.control"));
     }
 
     private static void respond(HttpExchange exchange, int status, String body) throws IOException {

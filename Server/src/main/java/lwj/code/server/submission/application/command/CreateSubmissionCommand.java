@@ -13,6 +13,9 @@ public record CreateSubmissionCommand(
         /** 所属作业 ID。 */
         String assignmentId,
 
+        /** 页面提交语言；应用服务会转换为稳定标识。 */
+        String language,
+
         /** 提交使用的内容版本。 */
         String contentVersion,
 
@@ -24,5 +27,4 @@ public record CreateSubmissionCommand(
 
         /** 幂等请求标识。 */
         String idempotencyKey
-) {
-}
+) {}

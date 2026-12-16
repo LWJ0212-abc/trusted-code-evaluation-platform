@@ -21,6 +21,9 @@ import tools.jackson.databind.annotation.JsonNaming;
 public record EvaluationTaskWorkerFactResponse(
         String evaluationTaskId,
         String submissionId,
+        String language,
+        String sourceSha256,
+        long sourceSizeBytes,
         String contentVersion,
         String revision,
         String status,

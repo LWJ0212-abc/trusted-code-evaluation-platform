@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
 @TableName("submission")
 public class SubmissionEntity {
 
+
     /** 提交唯一标识，由服务端生成。 */
     @TableId(value = "submission_id", type = IdType.INPUT)
     private String submissionId;
@@ -28,6 +29,10 @@ public class SubmissionEntity {
     /** 所属作业 ID。 */
     @TableField("assignment_id")
     private String assignmentId;
+
+    /** 提交语言的稳定标识。 */
+    @TableField("language")
+    private String language;
 
     /** 提交时使用的内容版本。 */
     @TableField("content_version")

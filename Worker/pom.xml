@@ -30,6 +30,8 @@
         <java.version>21</java.version>
         <!-- 自定义第三方依赖的版本号声明 -->
         <mybatis-plus.version>3.5.18.1</mybatis-plus.version>
+        <!-- 与 MySQL、RabbitMQ、JUnit 扩展使用同一代 Testcontainers，避免 Spring Boot BOM 混入 2.x 核心包。 -->
+        <testcontainers.version>1.21.4</testcontainers.version>
     </properties>
     <dependencies>
         <dependency>
@@ -65,13 +67,19 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>rabbitmq</artifactId>
-            <version>1.21.4</version>
+            <version>${testcontainers.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>mysql</artifactId>
+            <version>${testcontainers.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>junit-jupiter</artifactId>
-            <version>1.21.4</version>
+            <version>${testcontainers.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -102,6 +110,12 @@
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-spring-boot4-starter</artifactId>
             <version>${mybatis-plus.version}</version>
+        </dependency>
+        <!-- Kubernetes API 客户端：Worker 通过 API 创建和回收跨节点执行 Pod。 -->
+        <dependency>
+            <groupId>io.fabric8</groupId>
+            <artifactId>kubernetes-client</artifactId>
+            <version>7.3.1</version>
         </dependency>
     </dependencies>
 

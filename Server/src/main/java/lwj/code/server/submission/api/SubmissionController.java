@@ -62,6 +62,7 @@ public class SubmissionController {
         // 剥离 HTTP 层与应用层的强耦合
         CreateSubmissionCommand command = CreateSubmissionCommand.builder()
                 .assignmentId(submissionDTO.assignmentId()) // 关联的作业 ID
+                .language(submissionDTO.language()) // Server 负责规范化提交语言
                 .ownerId(platformUser.userId().toString())  // 提交者的用户 ID
                 .contentVersion(submissionDTO.contentVersion()) // 内容版本号
                 .uploadId(submissionDTO.uploadId()) // 对应的文件上传 ID

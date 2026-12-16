@@ -16,8 +16,9 @@ spring:
             client-secret: ${WORKER_OAUTH2_CLIENT_SECRET:}
             authorization-grant-type: client_credentials
             scope:
-              # 仅请求读取评测任务事实所需的权限。
+              # Worker 读取任务事实并调用 start/租约控制类写接口。
               - evaluation.task.read
+              - evaluation.task.control
         provider:
           keycloak:
             # Keycloak 的 OAuth2 令牌端点。
@@ -56,9 +57,41 @@ tcep:
   server:
     # Worker 查询 Server 内部任务事实接口的基础地址。
     base-url: ${TCEP_SERVER_BASE_URL:http://127.0.0.1:8081}
+    # start/租约 HTTP 客户端超时；网络结果未知时由幂等 request ID 保障重试。
+    connect-timeout: ${TCEP_SERVER_CONNECT_TIMEOUT:PT5S}
+    read-timeout: ${TCEP_SERVER_READ_TIMEOUT:PT30S}
   worker:
     # Inbox 去重使用的逻辑消费者名称。
     consumer-name: ${WORKER_CONSUMER_NAME:evaluation-worker-v1}
+    heartbeat:
+      # 心跳轮询间隔（毫秒）；每个 attempt 仍只会有一个持久化 pending 请求。
+      poll-interval-ms: ${WORKER_HEARTBEAT_POLL_INTERVAL_MS:10000}
+  runtime:
+    kubernetes:
+      # 使用集群 ServiceAccount 或 kubeconfig；命名空间由管理员预先创建和加固。
+      namespace: ${TCEP_RUNTIME_KUBERNETES_NAMESPACE:evaluation}
+      service-account-name: ${TCEP_RUNTIME_KUBERNETES_SERVICE_ACCOUNT:}
+      image-pull-policy: ${TCEP_RUNTIME_KUBERNETES_IMAGE_PULL_POLICY:IfNotPresent}
+      operation-timeout: ${TCEP_RUNTIME_KUBERNETES_OPERATION_TIMEOUT:PT30S}
+      profiles:
+        JAVA_21:
+          image: ${TCEP_RUNTIME_JAVA21_IMAGE:}
+          cpus: ${TCEP_RUNTIME_JAVA21_CPUS:1.0}
+          memory-bytes: ${TCEP_RUNTIME_JAVA21_MEMORY_BYTES:536870912}
+          pids-limit: ${TCEP_RUNTIME_JAVA21_PIDS_LIMIT:128}
+          tmpfs-bytes: ${TCEP_RUNTIME_JAVA21_TMPFS_BYTES:67108864}
+        CPP_17:
+          image: ${TCEP_RUNTIME_CPP17_IMAGE:}
+          cpus: ${TCEP_RUNTIME_CPP17_CPUS:1.0}
+          memory-bytes: ${TCEP_RUNTIME_CPP17_MEMORY_BYTES:536870912}
+          pids-limit: ${TCEP_RUNTIME_CPP17_PIDS_LIMIT:128}
+          tmpfs-bytes: ${TCEP_RUNTIME_CPP17_TMPFS_BYTES:67108864}
+        PYTHON_3_12:
+          image: ${TCEP_RUNTIME_PYTHON312_IMAGE:}
+          cpus: ${TCEP_RUNTIME_PYTHON312_CPUS:1.0}
+          memory-bytes: ${TCEP_RUNTIME_PYTHON312_MEMORY_BYTES:536870912}
+          pids-limit: ${TCEP_RUNTIME_PYTHON312_PIDS_LIMIT:128}
+          tmpfs-bytes: ${TCEP_RUNTIME_PYTHON312_TMPFS_BYTES:67108864}
   rabbitmq:
     # 评测请求消费者监听的队列和绑定路由键。
     evaluation-requested-queue: ${WORKER_EVALUATION_REQUESTED_QUEUE:evaluation.requested.v1}

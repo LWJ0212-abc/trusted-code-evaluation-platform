@@ -24,6 +24,36 @@ public enum ErrorCode {
      */
     IDEMPOTENCY_CONFLICT(HttpStatus.CONFLICT),
 
+    /** Start 引用的执行尝试不存在。 */
+    START_ATTEMPT_NOT_FOUND(HttpStatus.NOT_FOUND),
+
+    /** task/attempt/worker/epoch/generation 与当前 Server 权威事实不匹配。 */
+    START_FENCING_REJECTED(HttpStatus.CONFLICT),
+
+    /** start 所引用的租约请求或租约凭证无效。 */
+    START_LEASE_INVALID(HttpStatus.CONFLICT),
+
+    /** Server 收到 start 时租约已过期。 */
+    START_LEASE_EXPIRED(HttpStatus.CONFLICT),
+
+    /** attempt/task 状态不允许 start，或并发状态转换未成功。 */
+    START_STATE_CONFLICT(HttpStatus.CONFLICT),
+
+    /** task 的最大执行次数预算已用尽。 */
+    START_ATTEMPT_BUDGET_EXHAUSTED(HttpStatus.CONFLICT),
+
+    /** attempt、Worker 身份或栅栏代次已不是当前授权事实。 */
+    HEARTBEAT_FENCING_REJECTED(HttpStatus.CONFLICT),
+
+    /** 心跳凭据与已登记的租约不匹配。 */
+    HEARTBEAT_LEASE_INVALID(HttpStatus.CONFLICT),
+
+    /** 租约已经过期，不能通过迟到的心跳复活。 */
+    HEARTBEAT_LEASE_EXPIRED(HttpStatus.CONFLICT),
+
+    /** 心跳序号不连续，或幂等请求 ID 被复用于不同序号。 */
+    HEARTBEAT_SEQUENCE_CONFLICT(HttpStatus.CONFLICT),
+
     /**
      * 身份未注册/用户不存在 (HTTP 401 Unauthorized / 404 Not Found)
      * 场景：用户尝试登录或进行操作时，系统发现该账号（手机号、邮箱或外部ID）在当前系统中尚未注册。

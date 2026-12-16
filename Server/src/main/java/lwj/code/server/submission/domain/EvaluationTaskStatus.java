@@ -20,6 +20,24 @@ public enum EvaluationTaskStatus {
      */
     RETRY_WAIT,
 
+    /** Server has granted a current execution lease. */
+    LEASED,
+
+    /** Server accepted the start of the current execution attempt. */
+    EXECUTING,
+
+    /** Current attempt is waiting for a bounded infrastructure retry. */
+    RETRYING,
+
+    /** A trusted result for the task has been accepted. */
+    RESULT_REPORTED,
+
+    /** Task was cancelled before a new attempt could become active. */
+    CANCELLED,
+
+    /** Task was replaced by an explicitly newer task. */
+    SUPERSEDED,
+
     /**
      * 成功：评测任务已顺利执行完成
      */

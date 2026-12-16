@@ -1,5 +1,9 @@
 package lwj.code.worker.evaluation.application;
 
+import lwj.code.worker.evaluation.application.inbox.EvaluationHandler;
+import lwj.code.worker.evaluation.application.inbox.EvaluationTaskReceiver;
+import lwj.code.worker.evaluation.application.runtime.WorkerRecoveryGate;
+
 import com.rabbitmq.client.Channel;
 import lwj.code.worker.evaluation.api.ServerTaskFactClient;
 import lwj.code.worker.evaluation.api.dto.TaskFact;
@@ -27,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.inOrder;
@@ -44,7 +49,14 @@ class EvaluationHandlerTest {
     private final ServerTaskFactClient serverTaskFactClient = mock(ServerTaskFactClient.class);
     private final EvaluationTaskReceiver receiver = mock(EvaluationTaskReceiver.class);
     private final Channel channel = mock(Channel.class);
-    private final EvaluationHandler handler = new EvaluationHandler(validator, serverTaskFactClient, receiver);
+    private final WorkerRecoveryGate recoveryGate = readyGate();
+    private final EvaluationHandler handler = new EvaluationHandler(validator, serverTaskFactClient, receiver, recoveryGate);
+
+    private static WorkerRecoveryGate readyGate() {
+        WorkerRecoveryGate gate = new WorkerRecoveryGate();
+        gate.open();
+        return gate;
+    }
 
     private String rawEvent;
     private EvaluationRequestedEvent event;
@@ -63,16 +75,29 @@ class EvaluationHandlerTest {
         handler.handleEvaluationTask(message(rawEvent), channel);
 
         InOrder order = inOrder(receiver, channel);
-        order.verify(receiver).receive(any(EvaluationRequestedEvent.class), any(String.class));
+        order.verify(receiver).receive(any(EvaluationRequestedEvent.class), any(String.class), any(String.class),
+                any(String.class), any(Long.class));
         order.verify(channel).basicAck(42L, false);
         verify(channel, never()).basicNack(anyLong(), anyBoolean(), anyBoolean());
+    }
+
+    @Test
+    void passesServerLanguageFactToReceiverAsAuthority() throws IOException {
+        when(serverTaskFactClient.fetchTaskFact(UUID.fromString(event.payload().evaluationTaskId())))
+                .thenReturn(new TaskFact(event.payload().evaluationTaskId(), event.payload().submissionId(),
+                        "CPP", event.payload().contentVersion(), event.aggregateRevision(), "PENDING", true));
+
+        handler.handleEvaluationTask(message(rawEvent), channel);
+
+        verify(receiver).receive(any(EvaluationRequestedEvent.class), any(String.class), eq("CPP"),
+                eq("0".repeat(64)), eq(0L));
     }
 
     @Test
     void doesNotAcknowledgeWhenLocalReceiveFails() throws IOException {
         when(serverTaskFactClient.fetchTaskFact(UUID.fromString(event.payload().evaluationTaskId())))
                 .thenReturn(taskFact("PENDING", true));
-        when(receiver.receive(any(EvaluationRequestedEvent.class), any(String.class)))
+        when(receiver.receive(any(EvaluationRequestedEvent.class), any(String.class), any(String.class), any(String.class), any(Long.class)))
                 .thenThrow(new IllegalStateException("worker database unavailable"));
 
         assertThrows(IllegalStateException.class,
@@ -90,7 +115,7 @@ class EvaluationHandlerTest {
         assertThrows(AmqpRejectAndDontRequeueException.class,
                 () -> handler.handleEvaluationTask(message(rawEvent), channel));
 
-        verify(receiver, never()).receive(any(EvaluationRequestedEvent.class), any(String.class));
+        verify(receiver, never()).receive(any(EvaluationRequestedEvent.class), any(String.class), any(String.class));
         verify(channel, never()).basicAck(anyLong(), anyBoolean());
         verify(channel, never()).basicNack(anyLong(), anyBoolean(), anyBoolean());
     }
@@ -103,9 +128,21 @@ class EvaluationHandlerTest {
         assertThrows(AmqpRejectAndDontRequeueException.class,
                 () -> handler.handleEvaluationTask(message(rawEvent), channel));
 
-        verify(receiver, never()).receive(any(EvaluationRequestedEvent.class), any(String.class));
+        verify(receiver, never()).receive(any(EvaluationRequestedEvent.class), any(String.class), any(String.class));
         verify(channel, never()).basicAck(anyLong(), anyBoolean());
         verify(channel, never()).basicNack(anyLong(), anyBoolean(), anyBoolean());
+    }
+
+    @Test
+    void rejectsUnsupportedAuthoritativeLanguageWithoutReadingLanguageFromEvent() throws IOException {
+        when(serverTaskFactClient.fetchTaskFact(UUID.fromString(event.payload().evaluationTaskId())))
+                .thenReturn(new TaskFact(event.payload().evaluationTaskId(), event.payload().submissionId(),
+                        "RUBY", event.payload().contentVersion(), event.aggregateRevision(), "PENDING", true));
+
+        assertThrows(AmqpRejectAndDontRequeueException.class,
+                () -> handler.handleEvaluationTask(message(rawEvent), channel));
+        verifyNoInteractions(receiver);
+        verify(channel, never()).basicAck(anyLong(), anyBoolean());
     }
 
     @Test
@@ -165,6 +202,7 @@ class EvaluationHandlerTest {
         return new TaskFact(
                 event.payload().evaluationTaskId(),
                 event.payload().submissionId(),
+                "JAVA",
                 event.payload().contentVersion(),
                 event.aggregateRevision(),
                 status,

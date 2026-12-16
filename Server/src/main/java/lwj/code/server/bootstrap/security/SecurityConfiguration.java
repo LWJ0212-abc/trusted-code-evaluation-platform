@@ -14,6 +14,7 @@ import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.http.HttpMethod;
 
 /**
  * 第一关：权限校验 (authorizeHttpRequests)
@@ -69,8 +70,10 @@ public class SecurityConfiguration {
                                         "/v3/api-docs/**",
                                         "/swagger-ui/**"
                                 ).permitAll()
-                                .requestMatchers("/internal/v1/evaluation-tasks/**")
+                                .requestMatchers(HttpMethod.GET, "/internal/v1/evaluation-tasks/**")
                                 .hasAuthority("SCOPE_evaluation.task.read")
+                                .requestMatchers("/internal/v1/evaluation-tasks/**")
+                                .hasAuthority("SCOPE_evaluation.task.control")
                                 .anyRequest().authenticated()
                 )
                 .exceptionHandling(
@@ -98,6 +101,8 @@ public class SecurityConfiguration {
 
                 )
                 .csrf(csrf -> csrf
+                        // Internal APIs authenticate with a Bearer service token, not browser cookies.
+                        .ignoringRequestMatchers("/internal/**")
                         .csrfTokenRepository(csrfTokenRepository)
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
                 )
